@@ -4,9 +4,9 @@ import unittest
 
 from NetUtils import ClientStatus, NetworkItem
 
-from worlds.sma4 import addresses
-from worlds.sma4 import client as sma4_client_module
-from worlds.sma4.client import GameInterface, Sma4Context
+from sma4 import addresses
+from sma4 import client as sma4_client_module
+from sma4.client import GameInterface, Sma4Context
 
 
 class RecordingGameInterface(GameInterface):
@@ -236,6 +236,6 @@ class TestSma4ClientLogo(unittest.TestCase):
         # The GUI points Kivy at logo.png beside client.py; verify it is
         # really there and is a valid PNG (starts with the PNG signature).
         path = os.path.join(os.path.dirname(sma4_client_module.__file__), "logo.png")
-        self.assertTrue(os.path.exists(path), "logo.png is missing from worlds/sma4")
+        self.assertTrue(os.path.exists(path), "logo.png is missing from sma4")
         with open(path, "rb") as handle:
             self.assertEqual(handle.read(8), b"\x89PNG\r\n\x1a\n")

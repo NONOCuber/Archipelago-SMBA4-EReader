@@ -15,8 +15,8 @@ least 1 MiB. Patch write offsets are absolute GBA ROM addresses (no iNES-style h
 is skipped).
 
 CLI:
-    python -m worlds.sma4.rom inspect <patch.sma4>
-    python -m worlds.sma4.rom apply <rom.gba> <patch.sma4> <output.gba>
+    python -m sma4.rom inspect <patch.sma4>
+    python -m sma4.rom apply <rom.gba> <patch.sma4> <output.gba>
 """
 import argparse
 import hashlib
@@ -196,7 +196,7 @@ def apply_patch(rom: bytes, patch: Dict[str, Any]) -> bytes:
 
 def main(argv: Tuple[str, ...] = tuple(sys.argv[1:])) -> int:
     """CLI entry: `inspect` summarizes a patch file, `apply` writes a patched ROM."""
-    parser = argparse.ArgumentParser(prog="python -m worlds.sma4.rom")
+    parser = argparse.ArgumentParser(prog="python -m sma4.rom")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_inspect = sub.add_parser("inspect", help="print a summary of a patch file")

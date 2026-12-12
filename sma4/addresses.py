@@ -4,7 +4,7 @@ The GBA ROM does not yet carry the ASM hooks the client reads through an
 emulator interface, so every address is unset and ``ROM_HOOK_VERSION`` is 0.
 When hooks land, bump ``ROM_HOOK_VERSION`` and fill in each address; the
 client then wires a real game interface (BizHawk/mGBA) in place of the
-stand-in in ``worlds.sma4.client``.
+stand-in in ``sma4.client``.
 """
 from typing import Optional
 
@@ -35,3 +35,18 @@ ITEM_QUEUE_COUNT_ADDRESS: Optional[int] = None
 ITEM_QUEUE_CAPACITY = 32
 """Maximum number of items the in-game queue can hold; the client only
 enqueues up to this many per tick and carries the rest over."""
+
+# Written by the patcher into the patched ROM (ROM domain), read once by the
+# client: the player's slot name, used as the Archipelago auth so the server
+# links this ROM to the right player. 16 bytes, NUL-padded.
+SLOT_NAME_ADDRESS: Optional[int] = None
+"""ROM address of the NUL-padded slot name written by the patcher."""
+
+SLOT_NAME_SIZE = 16
+"""Size in bytes of the slot-name field in the patched ROM."""
+
+# Written by the patcher into the patched ROM (ROM domain): the seed name,
+# compared against the server's seed on connect so a player cannot load a ROM
+# from a different seed into this room. NUL-padded, variable length.
+SEED_NAME_ADDRESS: Optional[int] = None
+"""ROM address of the NUL-padded seed name written by the patcher."""

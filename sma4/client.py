@@ -13,7 +13,7 @@ Implements the Archipelago protocol layer required of every client:
   resync through ``CommonClient``'s ``ReceivedItems`` handling.
 
 The in-game memory layer is provided by a :class:`GameInterface`. Until the
-ROM ships its hooks (``worlds.sma4.addresses.ROM_HOOK_VERSION == 0``) a
+ROM ships its hooks (``sma4.addresses.ROM_HOOK_VERSION == 0``) a
 stand-in interface is used that keeps the client idle but connected, so the
 full protocol behavior can already be exercised. Emulator implementations
 (BizHawk/mGBA) will plug in behind the same interface once the hook
@@ -206,7 +206,7 @@ async def main() -> None:
 
 
 def launch(*args: str) -> None:
-    """Launcher entry point (called by worlds.sma4.components)."""
+    """Launcher entry point (called by sma4.components)."""
     # Fix Windows console colors before anything logs; optional dependency.
     try:
         import colorama

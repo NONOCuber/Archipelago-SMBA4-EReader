@@ -286,3 +286,10 @@ class Sma4World(World):
     def generate_output(self, output_directory: str) -> None:
         """Write the .sma4 patch file players distribute instead of a patched ROM."""
         rom.write_patch_file(self, output_directory)
+
+
+# Importing the BizHawk connector registers it with the shared BizHawk Client
+# (via its AutoBizHawkClientRegister metaclass) and adds ".sma4" to the patch
+# files the BizHawk Client can open. The import runs at package import time,
+# so simply installing this apworld plugs the game into the BizHawk Client.
+from . import bizhawk_client  # noqa: E402,F401  (registration import)

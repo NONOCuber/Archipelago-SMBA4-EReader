@@ -6,7 +6,7 @@ import tempfile
 import pytest
 from test.bases import WorldTestBase
 
-from worlds.sma4.rom import (
+from sma4.rom import (
     CHECKSUM_OFFSET,
     GAME_CODE_OFFSET,
     HEADER_OFFSET,

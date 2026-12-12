@@ -3,8 +3,8 @@ players, and every filled seed must be beatable for every option combination."""
 from Fill import distribute_items_restrictive
 from test.general import gen_steps, setup_multiworld
 
-from worlds.sma4 import Sma4World
-from worlds.sma4.data import GOAL_LOCATION
+from sma4 import Sma4World
+from sma4.data import GOAL_LOCATION
 
 
 # Every option combination a player can pick must produce a completable seed.

@@ -3,8 +3,8 @@ from BaseClasses import CollectionState
 from test.bases import WorldTestBase
 from test.general import setup_multiworld
 
-from worlds.sma4 import Sma4World
-from worlds.sma4.data import GOAL_LOCATION
+from sma4 import Sma4World
+from sma4.data import GOAL_LOCATION
 
 
 WANDS = ["Grass Wand", "Desert Wand", "Sea Wand", "Big Wand",

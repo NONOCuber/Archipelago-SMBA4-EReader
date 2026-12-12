@@ -3,11 +3,11 @@ import pytest
 from test.bases import WorldTestBase
 from test.general import setup_solo_multiworld
 
-from worlds.sma4 import Sma4World
-from worlds.sma4 import items as items_module
-from worlds.sma4 import locations as locations_module
-from worlds.sma4.data import GOAL_LOCATION, all_stages, stage_count
-from worlds.sma4.items import filler_distribution
+from sma4 import Sma4World
+from sma4 import items as items_module
+from sma4 import locations as locations_module
+from sma4.data import GOAL_LOCATION, all_stages, stage_count
+from sma4.items import filler_distribution
 
 
 class TestSma4Basics(WorldTestBase):
@@ -29,7 +29,7 @@ class TestSma4Basics(WorldTestBase):
             assert name in locations_module.location_name_to_id
 
     def test_sma4_world_names(self):
-        from worlds.sma4.data import WORLDS
+        from sma4.data import WORLDS
         assert [world.name for world in WORLDS] == [
             "Grass Land", "Desert Hill", "Sea Side", "Big Island", "The Sky",
             "Iced Land", "Pipe Maze", "Bowser's Castle",
@@ -133,7 +133,7 @@ class TestSma4EreaderLevels(WorldTestBase):
 
     def test_all_ereader_levels_created(self):
         # Card-e Levels on: 38 card levels join the 97 base checks (135 total).
-        from worlds.sma4.data import EREADER_LEVELS, ereader_location_name
+        from sma4.data import EREADER_LEVELS, ereader_location_name
 
         assert self.world.location_count == 135
         location_names = {
@@ -148,7 +148,7 @@ class TestSma4EreaderLevels(WorldTestBase):
 
     def test_world_e_reachable_without_items(self):
         from BaseClasses import CollectionState
-        from worlds.sma4.data import EREADER_REGION, EREADER_LEVELS, ereader_location_name
+        from sma4.data import EREADER_REGION, EREADER_LEVELS, ereader_location_name
 
         world = self.multiworld.worlds[1]
         state = CollectionState(world.multiworld)
