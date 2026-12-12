@@ -1,10 +1,11 @@
-"""ROM handling and Archipelago patch-file output for Super Mario Advance 4.
+"""ROM handling and patch payload utilities for Super Mario Advance 4.
 
-The generator produces a JSON patch file with the ``.sma4`` extension describing the
-seed: the check table (location -> AP location id), the option values the client needs,
-and a list of byte writes to apply to the base ROM. ROM writes are empty in v0.1; the
-ROM hooks section of the repository README describes the ASM work that will populate
-them.
+The generator produces a ``.sma4`` Archipelago player container (see
+``sma4.patch``) whose ``sma4.json`` payload describes the seed: the check
+table (location -> AP location id), the option values the client needs, and
+a list of byte writes to apply to the base ROM. The integration reads the
+vanilla game's memory, so ``writes`` is empty in practice - the container
+exists to carry the payload and to plug into the standard patch flow.
 
 GBA ROM validation follows the cartridge header specification: entry instruction
 (``0xEA``) at 0x00, game title at 0xA0, game code at 0xAC (``AX4E`` USA, ``AX4P`` PAL,
@@ -15,14 +16,14 @@ least 1 MiB. Patch write offsets are absolute GBA ROM addresses (no iNES-style h
 is skipped).
 
 CLI:
-    python -m worlds.sma4.rom inspect <patch.sma4>
-    python -m worlds.sma4.rom apply <rom.gba> <patch.sma4> <output.gba>
+    python -m sma4.rom inspect <patch.sma4>
+    python -m sma4.rom apply <rom.gba> <patch.sma4> <output.gba>
 """
 import argparse
 import hashlib
 import json
-import os
 import sys
+import zipfile
 from dataclasses import dataclass
 from typing import Any, Dict, Tuple
 
@@ -121,8 +122,9 @@ def build_patch(world) -> Dict[str, Any]:
     """Build the patch payload for this slot. `world` is an instantiated Sma4World.
 
     The payload is everything a client/patcher needs without the multiworld:
-    seed identity, option values, the wand gates, and the full item/location
-    id tables. `writes` stays empty until the ROM hooks are implemented.
+    seed identity, option values, the effective unlock mode/start world, and
+    the full item/location id tables. `writes` stays empty until the ROM hooks
+    are implemented.
     """
     return {
         "format_version": PATCH_FORMAT_VERSION,
@@ -135,7 +137,11 @@ def build_patch(world) -> Dict[str, Any]:
             "bosses_required": int(world.options.bosses_required),
             "ereader_levels": bool(world.options.ereader_levels),
         },
-        "wand_gate_counts": world.wand_gate_counts,
+        # The effective gating (open travel collapses set/progressive to
+        # "open") and the starting world, so the patch can spawn Mario on the
+        # right map screen and unlock exactly the worlds the logic allows.
+        "unlock_mode": world.unlock_mode,
+        "start_world": world.start_world,
         "item_table": dict(item_name_to_id),
         "location_table": dict(location_name_to_id),
         "goal_location": GOAL_LOCATION,
@@ -144,27 +150,20 @@ def build_patch(world) -> Dict[str, Any]:
     }
 
 
-def write_patch_file(world, output_directory: str) -> str:
-    """Write the .sma4 file and return its path. Name follows AP conventions:
-    P{player}_{name}_{seed}.{ext}."""
-    patch = build_patch(world)
-    base = f"P{world.player}_{patch['player_name']}_{patch['seed']}"
-    path = os.path.join(output_directory, base + PATCH_FILE_EXTENSION)
-    with open(path, "w", encoding="utf-8") as handle:
-        json.dump(patch, handle, indent=2, sort_keys=True)
-    return path
-
-
 def read_patch(path: str) -> Dict[str, Any]:
-    """Load a patch file, rejecting formats this code cannot safely apply."""
-    with open(path, "r", encoding="utf-8") as handle:
-        patch = json.load(handle)
-    if int(patch.get("format_version", 0)) != PATCH_FORMAT_VERSION:
+    """Load the sma4.json payload from a .sma4 container, rejecting formats
+    this code cannot safely apply."""
+    with zipfile.ZipFile(path, "r") as archive:
+        try:
+            payload = json.loads(archive.read("sma4.json").decode("utf-8"))
+        except KeyError as exc:
+            raise Sma4RomError("not a SMA4 patch container (missing sma4.json)") from exc
+    if int(payload.get("format_version", 0)) != PATCH_FORMAT_VERSION:
         raise Sma4RomError(
-            f"unsupported patch format version {patch.get('format_version')} "
+            f"unsupported patch format version {payload.get('format_version')} "
             f"(expected {PATCH_FORMAT_VERSION})"
         )
-    return patch
+    return payload
 
 
 def apply_patch(rom: bytes, patch: Dict[str, Any]) -> bytes:
@@ -196,7 +195,7 @@ def apply_patch(rom: bytes, patch: Dict[str, Any]) -> bytes:
 
 def main(argv: Tuple[str, ...] = tuple(sys.argv[1:])) -> int:
     """CLI entry: `inspect` summarizes a patch file, `apply` writes a patched ROM."""
-    parser = argparse.ArgumentParser(prog="python -m worlds.sma4.rom")
+    parser = argparse.ArgumentParser(prog="python -m sma4.rom")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_inspect = sub.add_parser("inspect", help="print a summary of a patch file")

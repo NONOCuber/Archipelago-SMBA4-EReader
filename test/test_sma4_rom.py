@@ -2,11 +2,13 @@
 import json
 import os
 import tempfile
+import zipfile
 
 import pytest
 from test.bases import WorldTestBase
 
-from worlds.sma4.rom import (
+from sma4.patch import write_patch_file
+from sma4.rom import (
     CHECKSUM_OFFSET,
     GAME_CODE_OFFSET,
     HEADER_OFFSET,
@@ -17,7 +19,6 @@ from worlds.sma4.rom import (
     apply_patch,
     inspect_rom,
     read_patch,
-    write_patch_file,
 )
 
 
@@ -111,7 +112,16 @@ class TestPatchApplication:
         # A patch written by a newer generator layout cannot be applied safely,
         # so reading it must fail rather than guess the format.
         path = tmp_path / "bad.sma4"
-        path.write_text(json.dumps({"format_version": 999}), encoding="utf-8")
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("sma4.json", json.dumps({"format_version": 999}))
+        with pytest.raises(Sma4RomError):
+            read_patch(str(path))
+
+    def test_read_patch_rejects_non_container(self, tmp_path):
+        # A file without the payload member is not a SMA4 patch at all.
+        path = tmp_path / "bad.sma4"
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("other.json", "{}")
         with pytest.raises(Sma4RomError):
             read_patch(str(path))
 
@@ -139,9 +149,14 @@ class TestGeneratedOutput(WorldTestBase):
         assert patch["options"]["bosses_required"] == 7
         assert patch["options"]["world_travel"] == "open"
         assert patch["options"]["ereader_levels"] is False
-        assert patch["wand_gate_counts"] == [0] * 7
+        # Default travel is open, so the patch records the collapsed mode and
+        # the vanilla start world.
+        assert patch["unlock_mode"] == "open"
+        assert patch["start_world"] == 1
         assert len(patch["location_table"]) == 135
-        assert len(patch["item_table"]) == 22
+        # 8 named unlock ids + 1 progressive + 3 whistles + 1 Hammer + 9
+        # power-ups + 4 filler items.
+        assert len(patch["item_table"]) == 24
         assert patch["goal_location"] == "8-Bowser's Castle - Bowser"
         assert patch["writes"] == {}
 

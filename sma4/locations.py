@@ -82,7 +82,7 @@ for _name, _region in LOCATION_ENTRIES:
 # Hint groups for the webhost and YAML hints. Each group is just a set of
 # location names; players can ask for hints per group (e.g. "Bosses") instead
 # of naming every check. Bosses = fortresses + airships + the castle, since
-# those are the stages a wand/boss progression hangs on.
+# those are the stages the unlock/boss progression hangs on.
 location_name_groups = {
     "Bosses": {
         stage_location_name(stage)

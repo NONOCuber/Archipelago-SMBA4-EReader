@@ -16,8 +16,8 @@ from typing import Dict, Tuple
 
 @dataclass(frozen=True)
 class WorldData:
-    """One Mushroom World: its map number, region name, Koopaling boss, the
-    Magic Wand item it awards, and its stage list.
+    """One Mushroom World: its map number, region name, Koopaling boss, and its
+    stage list.
 
     Each stage is a (stage name, kind) pair; kind decides the location naming
     and which entry becomes the goal check.
@@ -25,7 +25,6 @@ class WorldData:
     number: int
     name: str
     boss: str
-    wand: str | None
     stages: Tuple[Tuple[str, str], ...] = field(default=())
 
     @property
@@ -38,44 +37,44 @@ class WorldData:
 # special, vehicle, airship, castle. The order here fixes region and location
 # id numbering, so never reorder or insert mid-sequence.
 WORLDS: Tuple[WorldData, ...] = (
-    WorldData(1, "Grass Land", "Larry Koopa", "Grass Wand", (
+    WorldData(1, "Grass Land", "Larry Koopa", (
         ("1-1", "level"), ("1-2", "level"), ("1-3", "level"), ("1-4", "level"),
         ("1-Fortress", "fortress"), ("1-5", "level"), ("1-6", "level"), ("1-Airship", "airship"),
     )),
-    WorldData(2, "Desert Hill", "Morton Koopa Jr.", "Desert Wand", (
+    WorldData(2, "Desert Hill", "Morton Koopa Jr.", (
         ("2-1", "level"), ("2-2", "level"), ("2-Fortress", "fortress"), ("2-3", "level"),
         ("2-Desert", "special"), ("2-4", "level"), ("2-5", "level"),
         ("2-Pyramid", "special"), ("2-Airship", "airship"),
     )),
-    WorldData(3, "Sea Side", "Wendy O. Koopa", "Sea Wand", (
+    WorldData(3, "Sea Side", "Wendy O. Koopa", (
         ("3-1", "level"), ("3-2", "level"), ("3-3", "level"), ("3-Fortress 1", "fortress"),
         ("3-4", "level"), ("3-5", "level"), ("3-6", "level"), ("3-7", "level"),
         ("3-Fortress 2", "fortress"), ("3-8", "level"), ("3-9", "level"), ("3-Airship", "airship"),
     )),
-    WorldData(4, "Big Island", "Iggy Koopa", "Big Wand", (
+    WorldData(4, "Big Island", "Iggy Koopa", (
         ("4-1", "level"), ("4-2", "level"), ("4-3", "level"), ("4-Fortress 1", "fortress"),
         ("4-4", "level"), ("4-5", "level"), ("4-6", "level"), ("4-Fortress 2", "fortress"),
         ("4-Airship", "airship"),
     )),
-    WorldData(5, "The Sky", "Roy Koopa", "Sky Wand", (
+    WorldData(5, "The Sky", "Roy Koopa", (
         ("5-1", "level"), ("5-2", "level"), ("5-3", "level"), ("5-Fortress 1", "fortress"),
         ("5-Tower", "tower"), ("5-4", "level"), ("5-5", "level"), ("5-6", "level"),
         ("5-7", "level"), ("5-Fortress 2", "fortress"), ("5-8", "level"), ("5-9", "level"),
         ("5-Airship", "airship"),
     )),
-    WorldData(6, "Iced Land", "Lemmy Koopa", "Ice Wand", (
+    WorldData(6, "Iced Land", "Lemmy Koopa", (
         ("6-1", "level"), ("6-2", "level"), ("6-3", "level"), ("6-Fortress 1", "fortress"),
         ("6-4", "level"), ("6-5", "level"), ("6-6", "level"), ("6-7", "level"),
         ("6-Fortress 2", "fortress"), ("6-8", "level"), ("6-9", "level"), ("6-10", "level"),
         ("6-Fortress 3", "fortress"), ("6-Airship", "airship"),
     )),
-    WorldData(7, "Pipe Maze", "Ludwig von Koopa", "Pipe Wand", (
+    WorldData(7, "Pipe Maze", "Ludwig von Koopa", (
         ("7-1", "level"), ("7-2", "level"), ("7-3", "level"), ("7-4", "level"), ("7-5", "level"),
         ("7-Piranha Plant 1", "special"), ("7-Fortress 1", "fortress"), ("7-6", "level"),
         ("7-7", "level"), ("7-8", "level"), ("7-9", "level"), ("7-Fortress 2", "fortress"),
         ("7-Piranha Plant 2", "special"), ("7-Airship", "airship"),
     )),
-    WorldData(8, "Bowser's Castle", "Bowser", None, (
+    WorldData(8, "Bowser's Castle", "Bowser", (
         ("8-Big Tanks", "vehicle"), ("8-Battleships", "vehicle"), ("8-Hand Traps", "special"),
         ("8-Airships", "vehicle"), ("8-1", "level"), ("8-2", "level"),
         ("8-Fortress", "fortress"), ("8-Super Tank", "vehicle"),
