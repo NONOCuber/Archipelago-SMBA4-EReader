@@ -38,8 +38,7 @@ class Sma4CommandProcessor(CommonClient.ClientCommandProcessor):
         if self.ctx.game_interface.is_game_open():
             message.append("Game connected.")
         else:
-            message.append("No game attached; play through the BizHawk Client, which "
-                           "watches the vanilla game's memory directly.")
+            message.append("No game attached; play through the BizHawk Client")
         self.output(" ".join(message))
         return True
 
