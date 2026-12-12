@@ -94,8 +94,19 @@ class NullGameInterface(GameInterface):
 
 
 class Sma4Context(CommonClient.CommonContext):
+    """One player's live connection: server link, game link, and item queue.
+
+    CommonClient (the shared Archipelago client base) owns the server
+    websocket, reconnection, and the console; this subclass only adds the
+    game-specific observation loop in poll_game().
+    """
+    # Must match the World class's game string; the server only sends this
+    # player's locations/items to a client with the same game name.
     game = "Super Mario Advance 4"
     command_processor = Sma4CommandProcessor
+    # Bit flags telling the server which items to send us: bit 0 = own-world
+    # items, bit 1 = items from other worlds' generations for us, bit 2 = our
+    # starting inventory. 0b111 = everything, which a game client always wants.
     items_handling = 0b111
     """Receive all items: own world, other worlds, starting inventory."""
 
@@ -143,6 +154,8 @@ class Sma4Context(CommonClient.CommonContext):
 
     async def watch_game(self) -> None:
         """Background task: poll the game once per second until shutdown."""
+        # Runs beside the server loop: one task talks to Archipelago, this one
+        # talks to the game. exit_event is set when the user closes the client.
         while not self.exit_event.is_set():
             await self.poll_game()
             await asyncio.sleep(1)

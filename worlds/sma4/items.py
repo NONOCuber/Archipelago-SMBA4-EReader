@@ -15,6 +15,9 @@ ITEM_BASE_ID = 0xBD0000
 
 # One wand per world; world 8 (Bowser) has no wand. Defeating a Koopaling
 # yields their world's wand, which gates travel in gated mode.
+# One wand per world; world 8 (Bowser) has no wand. Defeating a Koopaling
+# yields their world's wand, which gates travel in gated mode. Built from the
+# world table so the two can never disagree about which wands exist.
 WAND_ITEMS: Tuple[str, ...] = tuple(world.wand for world in WORLDS if world.wand)
 
 # Power-up inventory items; those used by logic are progression-classified below.
@@ -43,7 +46,8 @@ DEFAULT_FILLER_WEIGHTS: Dict[str, int] = {
 FILLER_ITEMS: Tuple[str, ...] = tuple(DEFAULT_FILLER_WEIGHTS)
 
 # Name -> id map. Ids are assigned in the order items are concatenated here;
-# never reorder the tuple, or existing seeds and clients break.
+# never reorder the tuple, or existing seeds and clients break. Each item gets
+# ITEM_BASE_ID + its position, so every id is unique within the game's block.
 item_name_to_id: Dict[str, int] = {
     name: ITEM_BASE_ID + index
     for index, name in enumerate(
@@ -63,7 +67,11 @@ item_name_groups = {
 
 # Classification per item: progression items gate checks and are tracked in
 # CollectionState; useful items help but gate nothing; filler does neither.
+# Archipelago uses these tags to decide what must be reachable when filling
+# (progression) and what can be dumped anywhere (filler).
 item_classification = {
+    # All seven wands are progression: in gated mode they are the keys that
+    # open the road to Bowser.
     **{name: "progression" for name in WAND_ITEMS},
     # The Hammer opens the path to the World 2 Fire Brother whistle chest, and the
     # flight power-ups clear Ice Land's 6-5: all four are used by logic and must be
@@ -79,7 +87,8 @@ item_classification = {
 }
 
 # How many of each item go into the pool. Filler is excluded here and sized by
-# filler_distribution in create_items instead.
+# filler_distribution in create_items instead, so this table must only list
+# items with a fixed count (one wand per world, three whistles, etc.).
 item_counts: Dict[str, int] = {
     **{name: 1 for name in WAND_ITEMS},
     WHISTLE_ITEM: 3,

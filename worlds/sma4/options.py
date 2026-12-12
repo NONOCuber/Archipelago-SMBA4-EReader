@@ -20,7 +20,8 @@ class WorldTravel(Choice):
     Koopaling falls (one Magic Wand per world).
     """
     display_name = "World Travel"
-    # Internal values sent to the client in slot_data.
+    # Internal values sent to the client in slot_data; the YAML words "gated"
+    # and "open" map onto these numbers automatically by naming convention.
     option_gated = 0
     option_open = 1
     # Default is Open: world travel works from the start, like post-game.
@@ -32,6 +33,8 @@ class BossesRequired(Range):
     Bowser's Castle in World 8 opens. Vanilla behavior is 7. Only used when
     World Travel is Gated."""
     display_name = "Bosses Required"
+    # The slider bounds on the webhost options page: 1 (just one boss to beat)
+    # through 7 (full vanilla run).
     range_start = 1
     range_end = 7
     default = 7
@@ -47,9 +50,13 @@ class FillerWeights(OptionCounter):
     proportionally. Setting a weight to 0 removes that item from the pool.
     """
     display_name = "Filler Item Weights"
+    # Each weight is a percentage 0-100; weights need not sum to 100 because
+    # they are treated as ratios (see items.filler_distribution).
     min = 0
     max = 100
+    # Drop keys set to 0 from the YAML so the pool truly excludes that item.
     cull_zeroes = True
+    # Reject the YAML if a key is not a real item name in this game.
     verify_item_name = True
     default = DEFAULT_FILLER_WEIGHTS
 
@@ -72,6 +79,7 @@ class EreaderLevels(Toggle):
     """
     display_name = "Card-e Levels"
     # Off by default: the card levels require the Rev 1 ROM or Wii U VC release.
+    # Toggle options are 0 (off) / 1 (on) internally.
     default = 0
 
 
@@ -99,6 +107,7 @@ option_groups = [
 ]
 
 # One-click option sets on the webhost: unlisted keys keep their defaults.
+# Each preset is just a partial YAML snippet applied over the player's file.
 option_presets = {
     "vanilla-progression": {
         "world_travel": "gated",

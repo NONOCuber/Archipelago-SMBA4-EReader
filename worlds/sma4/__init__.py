@@ -22,19 +22,31 @@ from .options import Sma4Options, option_groups as sma4_option_groups, option_pr
 
 
 class Sma4Settings(settings.Group):
-    """Entries written to the host.yaml file (path to the player's base ROM)."""
+    """Entries written to the host.yaml file (path to the player's base ROM).
+
+    host.yaml is Archipelago's own config file; these settings tell the
+    launcher where each player keeps their legally-obtained copy of the
+    game, so no ROM is ever shipped with the apworld itself.
+    """
 
     class Sma4RomFile(settings.UserFilePath):
         """File name of the Super Mario Advance 4 (USA) ROM"""
+        # Text shown next to the file picker in the launcher's host.yaml editor.
         description = "Super Mario Advance 4 (USA) ROM File"
+        # When the user picks their ROM, Archipelago copies it under this name
+        # so later steps can find it without re-picking every time.
         copy_to = "Super Mario Advance 4 (USA).gba"
 
+    # The actual host.yaml key: "sma4_options: rom_file: <path>". Defaults to
+    # the copy_to name so a fresh install works without editing host.yaml first.
     rom_file: Sma4RomFile = Sma4RomFile(Sma4RomFile.copy_to)
 
 
 class Sma4WebWorld(WebWorld):
     """Webhost integration: which docs and option grouping the options page shows."""
 
+    # The setup guide shown on the game's webhost page. The last three
+    # arguments are: the guide markdown file, its subfolder, and its authors.
     setup_en = Tutorial(
         "Multiworld Setup Guide",
         "A guide to playing Super Mario Advance 4: Super Mario Bros. 3 (GBA) with Archipelago.",
@@ -43,6 +55,7 @@ class Sma4WebWorld(WebWorld):
         "setup/en",
         ["SMA4 Archipelago Team"],
     )
+    # Every Tutorial listed here appears as a language link on the docs page.
     tutorials = [setup_en]
     option_groups = sma4_option_groups
     options_presets = sma4_option_presets
@@ -60,9 +73,12 @@ class Sma4World(World):
     # so the tracker draws region connectivity.
     topology_present = True
 
+    # Which key in host.yaml holds this game's settings block.
     settings_key = "sma4_options"
     settings: Sma4Settings
 
+    # Which dataclass describes this game's YAML options, and the parsed
+    # instance Archipelago fills in from the player's YAML file.
     options_dataclass = Sma4Options
     options: Sma4Options
 
@@ -77,6 +93,8 @@ class Sma4World(World):
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
+        # The three fields below are filled in by the generation steps that
+        # follow, in order: generate_early, create_regions, create_items.
         # Wands needed on each world->next-world entrance (see rules.wand_gate_counts).
         self.wand_gate_counts: List[int] = []
         # Entrance objects for world n -> world n+1, keyed by the target world name.
@@ -118,6 +136,8 @@ class Sma4World(World):
 
         # Mario enters the map at Grass Land, then each world connects to the next
         # one. The Entrance objects are kept so set_rules can gate them with wands.
+        # connect() returns the Entrance it created; storing it by target-world
+        # name lets set_rules find "the door into World n" and give it a rule.
         menu.connect(world_regions["Grass Land"])
         for index in range(len(WORLDS) - 1):
             source = world_regions[WORLDS[index].name]
@@ -125,7 +145,8 @@ class Sma4World(World):
             self.world_entrances[WORLDS[index + 1].name] = source.connect(target)
 
         # The 38 card levels are opt-in; when enabled they form their own region
-        # reachable from the menu from the start (card levels need no progression).
+        # reachable from the menu from the start (card levels need no progression,
+        # so no entrance rule is needed - a plain connect() leaves it always open).
         if self.options.ereader_levels:
             world_e = Region(locations_module.EREADER_REGION, self.player, self.multiworld)
             for location_name in locations_module.ereader_location_name_to_id:
@@ -147,9 +168,13 @@ class Sma4World(World):
 
     def create_item(self, name: str) -> Item:
         """Create an item by name; also called by plando and other worlds' code."""
+        # Look up how this item is classified: "progression" (unlocks checks),
+        # "useful" (helps but unlocks nothing), or "filler" (does neither).
         # Unknown names fall back to filler classification so a typo'd plando
         # entry cannot crash generation.
         classification = ItemClassification[items_module.item_classification.get(name, "filler")]
+        # The numeric id the server uses on the wire; None for special items
+        # like Victory that never travel between players.
         item_id = self.item_name_to_id.get(name)
         return Item(name, classification, item_id, self.player)
 
@@ -166,12 +191,18 @@ class Sma4World(World):
         """
         filler_names = set(items_module.FILLER_ITEMS)
         pool = []
+        # Step 1: add every progression/useful item at its fixed count from
+        # item_counts (7 wands, 3 whistles, 1 Hammer, power-ups, ...).
         # item_counts intentionally excludes filler so the filler split below can
         # use whatever slots remain.
         for name, count in items_module.item_counts.items():
             if name not in filler_names:
                 pool.extend(self.create_item(name) for _ in range(count))
 
+        # Step 2: the pool must be exactly as large as the number of checks
+        # (one item per check), so the remaining "filler" slots are split by
+        # the player's filler_weights percentages. The goal location is
+        # subtracted because it receives the Victory item in pre_fill instead.
         target_size = self.location_count - 1  # goal location holds Victory
         weights = dict(self.options.filler_weights)
         # FillerWeights.verify already rejects an all-zero config; this guard
@@ -179,11 +210,14 @@ class Sma4World(World):
         if sum(weights.values()) <= 0:
             weights = dict(items_module.DEFAULT_FILLER_WEIGHTS)
         # Largest-remainder split of the remaining slots by relative weight.
+        # Example: 3 slots at 50/50 weights become 2 Coins + 1 1-Up, not 1.5+1.5.
         for name, count in items_module.filler_distribution(weights, target_size - len(pool)).items():
             pool.extend(self.create_item(name) for _ in range(count))
 
         # Trimming is a no-op when the math is exact; it keeps generation alive
         # instead of crashing if a future option ever skews the count by one.
+        # The pool is NOT placed yet - it is handed to Archipelago, whose fill
+        # algorithm shuffles the items across all players' checks later.
         self.multiworld.itempool.extend(pool[:target_size])
 
     def set_rules(self) -> None:
@@ -194,6 +228,8 @@ class Sma4World(World):
         # Vanilla-hidden checks: the Fire Brother chest needs the Hammer to break
         # the rock, the World 1 Fortress chest needs flight to reach the ceiling,
         # and Ice Land 6-5 is only completable with a flight power-up.
+        # An access_rule is a function Archipelago calls with the player's
+        # current inventory; it returns True when the check may be reached.
         self.multiworld.get_location(
             "2-Fire Brother - Whistle Chest", player
         ).access_rule = rules.has_hammer(player)
@@ -205,12 +241,16 @@ class Sma4World(World):
         ).access_rule = rules.can_fly(player)
 
         # Gate each world->next-world entrance with its wand count. In open mode
-        # every count is 0, making all worlds reachable from the start.
+        # every count is 0, making all worlds reachable from the start. In gated
+        # mode world n opens after n wands (capped by bosses_required), mimicking
+        # the vanilla Koopaling-by-Koopaling progression.
         for index, world_data in enumerate(WORLDS[1:], start=1):
             entrance = self.world_entrances[world_data.name]
             entrance.access_rule = rules.has_wands(player, self.wand_gate_counts[index - 1])
 
         # The player wins when the Victory item placed on Bowser is collected.
+        # This lambda is what the server evaluates to decide "player finished";
+        # the playthrough/fill machinery uses it to guarantee every seed is winnable.
         self.multiworld.completion_condition[player] = lambda state: state.has(
             "Victory", player
         )
@@ -221,12 +261,20 @@ class Sma4World(World):
         Locked items are placed directly rather than put in the multiworld pool,
         as required by Archipelago's guidelines.
         """
+        # The Victory item has no id (None) because it never travels the wire -
+        # it lives only on this player's goal check and flips their completion
+        # condition when collected.
         victory = Item("Victory", ItemClassification.progression, None, self.player)
+        # place_locked_item pins Victory to Bowser's check before the shuffle,
+        # so no other item can ever land there and the goal always exists.
         self.multiworld.get_location(GOAL_LOCATION, self.player).place_locked_item(victory)
 
     def fill_slot_data(self) -> Dict[str, object]:
         """Values delivered to the server and echoed to the client in the
         Connected packet: everything it needs to interpret game state."""
+        # These values reach the client inside the "Connected" packet. The
+        # client uses them to interpret what it sees in game memory; the patch
+        # format version lets it refuse seeds it cannot understand.
         return {
             "world_travel": self.options.world_travel.current_key,
             "bosses_required": int(self.options.bosses_required),

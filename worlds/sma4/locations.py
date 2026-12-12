@@ -31,8 +31,10 @@ def _build() -> Tuple[Tuple[str, str], ...]:
     # One check per stage; the final castle is the goal check instead of a Clear.
     for world_name, stage, kind in all_stages():
         if kind == "castle":
+            # "8-Bowser's Castle - Bowser": beating Bowser wins the game.
             entries.append((GOAL_LOCATION, world_name))
         else:
+            # e.g. "1-1 - Clear": finishing the stage grants the check.
             entries.append((stage_location_name(stage), world_name))
     # Then the optional map-overworld checks (whistle hides, wanderer chests).
     for name, world_name in WHISTLE_SPOTS + WANDERER_SPOTS:
@@ -42,7 +44,8 @@ def _build() -> Tuple[Tuple[str, str], ...]:
 
 LOCATION_ENTRIES: Tuple[Tuple[str, str], ...] = _build()
 
-# Base checks always exist; ids are consecutive from the block start.
+# Base checks always exist; ids are consecutive from the block start, in the
+# same order as LOCATION_ENTRIES (stages first, then whistle/wanderer spots).
 base_location_name_to_id: Dict[str, int] = {
     name: LOCATION_BASE_ID + index
     for index, (name, _) in enumerate(LOCATION_ENTRIES)
@@ -68,13 +71,18 @@ location_name_to_id: Dict[str, int] = {
 }
 
 # Inverse of LOCATION_ENTRIES: region name -> its check names, used by
-# create_regions to place each check in the right region.
+# create_regions to place each check in the right region. Built with a plain
+# loop (not a comprehension) so every world appears even before checks are
+# appended, and the tuple grows one name at a time.
 locations_by_region: Dict[str, Tuple[str, ...]] = {}
 for _name, _region in LOCATION_ENTRIES:
     locations_by_region.setdefault(_region, ())
     locations_by_region[_region] += (_name,)
 
-# Hint groups for the webhost and YAML hints.
+# Hint groups for the webhost and YAML hints. Each group is just a set of
+# location names; players can ask for hints per group (e.g. "Bosses") instead
+# of naming every check. Bosses = fortresses + airships + the castle, since
+# those are the stages a wand/boss progression hangs on.
 location_name_groups = {
     "Bosses": {
         stage_location_name(stage)

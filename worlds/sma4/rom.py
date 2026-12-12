@@ -69,8 +69,11 @@ class RomInfo:
 def _complement_checksum(rom: bytes) -> int:
     """The GBA header checksum: running two's-complement subtraction over the
     header bytes 0xA0-0xBC, minus 0x19, truncated to 8 bits."""
+    # Nintendo computes this at the factory; every real cartridge matches it,
+    # so a mismatch means a corrupt or badly-dumped file.
     checksum = 0
     for byte in rom[HEADER_OFFSET:CHECKSUM_OFFSET]:
+        # & 0xFF keeps the running value inside one unsigned byte.
         checksum = (checksum - byte) & 0xFF
     return (checksum - 0x19) & 0xFF
 
@@ -172,6 +175,8 @@ def apply_patch(rom: bytes, patch: Dict[str, Any]) -> bytes:
     """
     # Re-validate the base ROM before touching it.
     info = inspect_rom(rom)
+    # Work on a copy: the caller's original ROM bytes are never modified, and
+    # the patched result is returned as a brand-new image.
     out = bytearray(rom)
     for raw_offset, raw_bytes in patch.get("writes", {}).items():
         # Accept both hex strings ("1A2B") and integer offsets from JSON.
@@ -204,6 +209,8 @@ def main(argv: Tuple[str, ...] = tuple(sys.argv[1:])) -> int:
 
     args = parser.parse_args(list(argv))
     if args.command == "inspect":
+        # Read-only summary: useful to check which player/seed a .sma4 is for
+        # without applying anything.
         patch = read_patch(args.patch)
         print(f"game          : {patch['game']}")
         print(f"player        : {patch['player_name']} ({patch['player']})")
@@ -214,10 +221,13 @@ def main(argv: Tuple[str, ...] = tuple(sys.argv[1:])) -> int:
         print(f"rom writes    : {len(patch['writes'])}")
         return 0
     if args.command == "apply":
+        # Load the player's own base ROM from disk (it is never modified - the
+        # patched copy is written to the separate output path below).
         with open(args.rom, "rb") as handle:
             rom = handle.read()
         patch = read_patch(args.patch)
         result = apply_patch(rom, patch)
+        # Write the new image to the output file the user chose.
         with open(args.output, "wb") as handle:
             handle.write(result)
         print(f"wrote {args.output} ({len(result)} bytes, "
