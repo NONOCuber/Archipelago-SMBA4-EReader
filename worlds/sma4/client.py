@@ -20,6 +20,7 @@ full protocol behavior can already be exercised. Emulator implementations
 addresses exist.
 """
 import asyncio
+import os
 import typing
 
 import CommonClient
@@ -170,6 +171,14 @@ class Sma4Context(CommonClient.CommonContext):
                 ("Client", "Archipelago"),
             ]
             base_title = "Archipelago Super Mario Advance 4 Client"
+
+            def __init__(self, ctx) -> None:
+                super().__init__(ctx)
+                # Swap the default Archipelago icon for the SMA4 logo shipped
+                # inside the apworld. An absolute path is required because
+                # Kivy resolves relative paths against the current working
+                # directory, not against this file's location.
+                self.icon = os.path.join(os.path.dirname(__file__), "logo.png")
 
         return Sma4Manager
 

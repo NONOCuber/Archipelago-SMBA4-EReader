@@ -1,9 +1,11 @@
 import asyncio
+import os
 import unittest
 
 from NetUtils import ClientStatus, NetworkItem
 
 from worlds.sma4 import addresses
+from worlds.sma4 import client as sma4_client_module
 from worlds.sma4.client import GameInterface, Sma4Context
 
 
@@ -225,3 +227,15 @@ class TestSma4ClientAddresses(unittest.TestCase):
         self.assertFalse(base.is_game_open())
         self.assertEqual(base.read_checked_locations(), set())
         self.assertFalse(base.read_goal_complete())
+
+
+class TestSma4ClientLogo(unittest.TestCase):
+    """The client window ships its own icon next to client.py."""
+
+    def test_logo_file_exists_and_is_png(self):
+        # The GUI points Kivy at logo.png beside client.py; verify it is
+        # really there and is a valid PNG (starts with the PNG signature).
+        path = os.path.join(os.path.dirname(sma4_client_module.__file__), "logo.png")
+        self.assertTrue(os.path.exists(path), "logo.png is missing from worlds/sma4")
+        with open(path, "rb") as handle:
+            self.assertEqual(handle.read(8), b"\x89PNG\r\n\x1a\n")
