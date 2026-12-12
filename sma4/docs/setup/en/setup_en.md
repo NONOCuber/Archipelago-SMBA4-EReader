@@ -41,11 +41,23 @@ World 8. In `gated` travel, World Unlock keys gate the world menu (see
 `unlock_mode` above); the Magic Whistles, the Hammer, and flight power-ups
 matter for the special checks.
 
-> Note: the in-game ROM hooks are still on the roadmap, so seeds cannot yet be
-> patched onto a playable ROM.
+> Note: SMA4 needs no ROM code injection. The client watches the vanilla game's
+> own world-map memory, so a `.sma4` patch simply wraps your ROM unmodified.
+> Two details still need in-emulator confirmation before release: the exact map
+> slot value for a cleared stage, and each world's map node order (see
+> `sma4/addresses.py`, which documents both).
 
 ## Connecting to Archipelago
 
-The Archipelago client is included with the world. From your Archipelago source
-checkout (with this world installed under `worlds/`):
+1. Set `sma4_options: rom_file` in your `host.yaml` to your legally obtained
+   ROM (the launcher's host.yaml editor has a file picker for it).
+2. Open your `.sma4` file with the **Archipelago BizHawk Client**. It copies
+   your base ROM (unmodified) and launches it in BizHawk.
+3. When prompted, type your slot name to link the client to your player.
+4. Connect to the server (the patch remembers the address). Cleared stages
+   are sent as checks automatically; items you receive appear in Mario's map
+   inventory; beating Bowser finishes the game.
+
+A standalone client is also included with the world for protocol testing, but
+the BizHawk Client is the playable path.
 

@@ -205,20 +205,18 @@ class TestSma4ClientGoal(Sma4ClientTestBase):
 
 
 class TestSma4ClientAddresses(unittest.TestCase):
-    """Guards against a half-updated ROM hook layout."""
+    """Guards against a half-updated vanilla-memory protocol table."""
 
-    def test_hook_version_matches_address_state(self):
-        # Version 0 means "no hooks yet", so every address must still be None;
-        # any other version means the ASM hooks exist, so none may be None.
-        # This keeps addresses.py and client.py from drifting apart.
-        names = ("CHECKED_LOCATIONS_ADDRESS", "GOAL_FLAG_ADDRESS",
-                 "ITEM_QUEUE_ADDRESS", "ITEM_QUEUE_COUNT_ADDRESS")
-        if addresses.ROM_HOOK_VERSION == 0:
-            for name in names:
-                self.assertIsNone(getattr(addresses, name))
-        else:
-            for name in names:
-                self.assertIsNotNone(getattr(addresses, name))
+    def test_core_addresses_are_set(self):
+        # The vanilla-memory protocol needs the world-map slots, the
+        # completion flag, and Mario's inventory to exist; the client cannot
+        # observe the game without them.
+        self.assertIsNotNone(addresses.MAP_OBJECT_SLOTS_ADDRESS)
+        self.assertIsNotNone(addresses.GAME_COMPLETION_FLAG_ADDRESS)
+        self.assertIsNotNone(addresses.MARIO_INVENTORY_ADDRESS)
+        self.assertEqual(addresses.WORLD_COUNT, 8)
+        self.assertEqual(addresses.MAP_OBJECT_SLOTS_SIZE,
+                         addresses.WORLD_COUNT * addresses.SLOTS_PER_WORLD)
 
     def test_game_interface_contract(self):
         # The abstract base must report "nothing open, nothing new" so code

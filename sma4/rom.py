@@ -1,10 +1,11 @@
-"""ROM handling and Archipelago patch-file output for Super Mario Advance 4.
+"""ROM handling and patch payload utilities for Super Mario Advance 4.
 
-The generator produces a JSON patch file with the ``.sma4`` extension describing the
-seed: the check table (location -> AP location id), the option values the client needs,
-and a list of byte writes to apply to the base ROM. ROM writes are empty in v0.1; the
-ROM hooks section of the repository README describes the ASM work that will populate
-them.
+The generator produces a ``.sma4`` Archipelago player container (see
+``sma4.patch``) whose ``sma4.json`` payload describes the seed: the check
+table (location -> AP location id), the option values the client needs, and
+a list of byte writes to apply to the base ROM. The integration reads the
+vanilla game's memory, so ``writes`` is empty in practice - the container
+exists to carry the payload and to plug into the standard patch flow.
 
 GBA ROM validation follows the cartridge header specification: entry instruction
 (``0xEA``) at 0x00, game title at 0xA0, game code at 0xAC (``AX4E`` USA, ``AX4P`` PAL,
@@ -21,8 +22,8 @@ CLI:
 import argparse
 import hashlib
 import json
-import os
 import sys
+import zipfile
 from dataclasses import dataclass
 from typing import Any, Dict, Tuple
 
@@ -149,27 +150,20 @@ def build_patch(world) -> Dict[str, Any]:
     }
 
 
-def write_patch_file(world, output_directory: str) -> str:
-    """Write the .sma4 file and return its path. Name follows AP conventions:
-    P{player}_{name}_{seed}.{ext}."""
-    patch = build_patch(world)
-    base = f"P{world.player}_{patch['player_name']}_{patch['seed']}"
-    path = os.path.join(output_directory, base + PATCH_FILE_EXTENSION)
-    with open(path, "w", encoding="utf-8") as handle:
-        json.dump(patch, handle, indent=2, sort_keys=True)
-    return path
-
-
 def read_patch(path: str) -> Dict[str, Any]:
-    """Load a patch file, rejecting formats this code cannot safely apply."""
-    with open(path, "r", encoding="utf-8") as handle:
-        patch = json.load(handle)
-    if int(patch.get("format_version", 0)) != PATCH_FORMAT_VERSION:
+    """Load the sma4.json payload from a .sma4 container, rejecting formats
+    this code cannot safely apply."""
+    with zipfile.ZipFile(path, "r") as archive:
+        try:
+            payload = json.loads(archive.read("sma4.json").decode("utf-8"))
+        except KeyError as exc:
+            raise Sma4RomError("not a SMA4 patch container (missing sma4.json)") from exc
+    if int(payload.get("format_version", 0)) != PATCH_FORMAT_VERSION:
         raise Sma4RomError(
-            f"unsupported patch format version {patch.get('format_version')} "
+            f"unsupported patch format version {payload.get('format_version')} "
             f"(expected {PATCH_FORMAT_VERSION})"
         )
-    return patch
+    return payload
 
 
 def apply_patch(rom: bytes, patch: Dict[str, Any]) -> bytes:

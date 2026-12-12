@@ -12,12 +12,12 @@ Implements the Archipelago protocol layer required of every client:
   attributed player or location, items received while offline, and index
   resync through ``CommonClient``'s ``ReceivedItems`` handling.
 
-The in-game memory layer is provided by a :class:`GameInterface`. Until the
-ROM ships its hooks (``sma4.addresses.ROM_HOOK_VERSION == 0``) a
-stand-in interface is used that keeps the client idle but connected, so the
-full protocol behavior can already be exercised. Emulator implementations
-(BizHawk/mGBA) will plug in behind the same interface once the hook
-addresses exist.
+The in-game memory layer is provided by a :class:`GameInterface`. SMA4's
+playable path is the BizHawk Client connector (``sma4.bizhawk_client``),
+which reads the vanilla game's world-map memory directly; this standalone
+client keeps a stand-in interface so the full protocol behavior stays
+exercisable, and an emulator-backed implementation can be plugged in behind
+the same interface later.
 """
 import asyncio
 import os
@@ -33,17 +33,13 @@ class Sma4CommandProcessor(CommonClient.ClientCommandProcessor):
     """Console commands for the client; inherits /connect, /disconnect, etc."""
 
     def _cmd_sma4(self) -> bool:
-        """Status of the client and of the ROM hooks it expects."""
-        message = [f"Archipelago SMA4 client, rom_hook_version {addresses.ROM_HOOK_VERSION}."]
-        if addresses.ROM_HOOK_VERSION == 0 or addresses.GOAL_FLAG_ADDRESS is None:
-            # No hook layout defined yet, so there is nothing to attach to.
-            message.append("No ROM hooks are available yet; the client is idle until the "
-                           "hooked ROM exists.")
-        elif self.ctx.game_interface.is_game_open():
+        """Status of the client and of its game connection."""
+        message = ["Archipelago SMA4 client."]
+        if self.ctx.game_interface.is_game_open():
             message.append("Game connected.")
         else:
-            message.append("ROM hooks present; open Super Mario Advance 4 in the emulator "
-                           "to connect.")
+            message.append("No game attached; play through the BizHawk Client, which "
+                           "watches the vanilla game's memory directly.")
         self.output(" ".join(message))
         return True
 
@@ -75,11 +71,11 @@ class GameInterface:
 
 
 class NullGameInterface(GameInterface):
-    """Stand-in used while the ROM has no hooks (rom_hook_version 0).
+    """Stand-in used by the standalone client.
 
     Everything reads as "not open / nothing new", so the client's event loop
     spins without touching memory; the warning fires once so a connected
-    player knows items will not appear in-game yet.
+    player knows to use the BizHawk Client for actual play.
     """
 
     def __init__(self) -> None:
@@ -88,9 +84,9 @@ class NullGameInterface(GameInterface):
     def grant_item(self, item_id: int) -> None:
         if not self._warned:
             CommonClient.logger.warning(
-                "SMA4 ROM hooks are not implemented yet; received items cannot be "
-                "delivered in-game. Locations and goal status still follow the "
-                "Archipelago protocol.")
+                "The standalone SMA4 client cannot deliver items in-game; use the "
+                "BizHawk Client, which watches the vanilla game's memory. Locations "
+                "and goal status still follow the Archipelago protocol.")
             self._warned = True
 
 
@@ -113,7 +109,7 @@ class Sma4Context(CommonClient.CommonContext):
 
     def __init__(self, server_address: typing.Optional[str], password: typing.Optional[str]) -> None:
         super().__init__(server_address, password)
-        # Swapped for an emulator-backed interface once ROM hooks exist.
+        # Swapped for an emulator-backed interface if one is added later.
         self.game_interface: GameInterface = NullGameInterface()
         # Index into items_received of the next item to grant in-game.
         self.item_grant_index = 0

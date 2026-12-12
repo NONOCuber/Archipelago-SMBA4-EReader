@@ -15,6 +15,7 @@ from worlds.AutoWorld import WebWorld, World
 # shadowing the World's own item_name_to_id / location_name_to_id attributes.
 from . import items as items_module
 from . import locations as locations_module
+from . import patch as patch_module
 from . import rom
 from . import rules
 from .data import GOAL_LOCATION, WORLDS
@@ -329,8 +330,8 @@ class Sma4World(World):
         }
 
     def generate_output(self, output_directory: str) -> None:
-        """Write the .sma4 patch file players distribute instead of a patched ROM."""
-        rom.write_patch_file(self, output_directory)
+        """Write the .sma4 container players distribute instead of a patched ROM."""
+        patch_module.write_patch_file(self, output_directory)
 
 
 # Importing the BizHawk connector registers it with the shared BizHawk Client
