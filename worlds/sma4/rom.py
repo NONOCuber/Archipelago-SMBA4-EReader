@@ -1,6 +1,6 @@
 """ROM handling and Archipelago patch-file output for Super Mario Advance 4.
 
-The generator produces a JSON patch file with the ``.apsma4`` extension describing the
+The generator produces a JSON patch file with the ``.sma4`` extension describing the
 seed: the check table (location -> AP location id), the option values the client needs,
 and a list of byte writes to apply to the base ROM. ROM writes are empty in v0.1; the
 ROM hooks section of the repository README describes the ASM work that will populate
@@ -15,8 +15,8 @@ least 1 MiB. Patch write offsets are absolute GBA ROM addresses (no iNES-style h
 is skipped).
 
 CLI:
-    python -m worlds.sma4.rom inspect <patch.apsma4>
-    python -m worlds.sma4.rom apply <rom.gba> <patch.apsma4> <output.gba>
+    python -m worlds.sma4.rom inspect <patch.sma4>
+    python -m worlds.sma4.rom apply <rom.gba> <patch.sma4> <output.gba>
 """
 import argparse
 import hashlib
@@ -33,7 +33,7 @@ from .locations import location_name_to_id
 # Patch format version; bump when the payload layout changes. Readers reject
 # files with a version they do not understand.
 PATCH_FORMAT_VERSION = 1
-PATCH_FILE_EXTENSION = ".apsma4"
+PATCH_FILE_EXTENSION = ".sma4"
 
 # GBA cartridge header layout (offsets into the raw ROM image):
 #   0x00 entry instruction, 0xA0 title, 0xAC game code, 0xB2 fixed value,
@@ -142,7 +142,7 @@ def build_patch(world) -> Dict[str, Any]:
 
 
 def write_patch_file(world, output_directory: str) -> str:
-    """Write the .apsma4 file and return its path. Name follows AP conventions:
+    """Write the .sma4 file and return its path. Name follows AP conventions:
     P{player}_{name}_{seed}.{ext}."""
     patch = build_patch(world)
     base = f"P{world.player}_{patch['player_name']}_{patch['seed']}"

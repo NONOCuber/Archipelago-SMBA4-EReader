@@ -3,7 +3,7 @@
 This module defines the World subclass Archipelago calls during generation. The
 pipeline is: generate_early (option math) -> create_regions (map + checks) ->
 create_items (pool) -> set_rules (logic) -> pre_fill (Victory) ->
-fill_slot_data (server payload) -> generate_output (.apsma4 patch file).
+fill_slot_data (server payload) -> generate_output (.sma4 patch file).
 """
 from typing import Dict, List
 
@@ -236,5 +236,5 @@ class Sma4World(World):
         }
 
     def generate_output(self, output_directory: str) -> None:
-        """Write the .apsma4 patch file players distribute instead of a patched ROM."""
+        """Write the .sma4 patch file players distribute instead of a patched ROM."""
         rom.write_patch_file(self, output_directory)

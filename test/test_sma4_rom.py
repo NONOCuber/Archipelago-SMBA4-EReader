@@ -89,7 +89,7 @@ class TestPatchApplication:
             apply_patch(make_rom(), {"format_version": 1, "writes": {"0xFFFFFFF0": "00"}})
 
     def test_read_patch_rejects_bad_version(self, tmp_path):
-        path = tmp_path / "bad.apsma4"
+        path = tmp_path / "bad.sma4"
         path.write_text(json.dumps({"format_version": 999}), encoding="utf-8")
         with pytest.raises(Sma4RomError):
             read_patch(str(path))
