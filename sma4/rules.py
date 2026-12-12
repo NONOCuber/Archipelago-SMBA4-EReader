@@ -3,29 +3,41 @@
 Each rule factory returns a closure taking CollectionState, the standard shape
 Archipelago expects for access_rule / entrance access rules. A rule returns
 True when the player's current inventory satisfies it.
+
+World-menu gating uses the World Unlock items: Set mode needs a specific named
+key per world, Progressive mode needs a number of repeating "World Unlock"
+copies (each copy opens the next world in map order).
 """
 from typing import Callable, List
 
 from BaseClasses import CollectionState
 
-from .data import WORLDS
-from .items import POWERUP_ITEMS, WAND_ITEMS
+from .items import PROGRESSIVE_UNLOCK_ITEM
 
 
-def wand_count(state: CollectionState, player: int) -> int:
-    """Total Magic Wands the player owns, across all seven worlds."""
-    # state.count(name, player) returns how many of that item the player holds;
-    # any of the seven wands satisfies the gate, so we sum them all.
-    return sum(state.count(wand, player) for wand in WAND_ITEMS)
+def has_world_unlock(player: int, number: int) -> Callable[[CollectionState], bool]:
+    """True when the player holds the named key for `number`'s world.
 
-
-def has_wands(player: int, count: int) -> Callable[[CollectionState], bool]:
-    """True when the player holds at least `count` wands of any kind."""
-    # This is a "rule factory": it captures `player` and `count` now and returns
-    # a closure Archipelago can call later (once per logic check) with whatever
-    # inventory the player has at that moment.
+    Set mode uses one specific item per world ("World 2 Unlock" opens Desert
+    Hill), so the world menu only lets you enter a world whose key you own.
+    """
+    # Capture the item name and player now; Archipelago calls the returned
+    # closure with the live CollectionState whenever it re-evaluates access.
     def rule(state: CollectionState) -> bool:
-        return wand_count(state, player) >= count
+        return state.has(f"World {number} Unlock", player)
+    return rule
+
+
+def has_progressive_unlocks(player: int, count: int) -> Callable[[CollectionState], bool]:
+    """True when the player holds at least `count` copies of "World Unlock".
+
+    Progressive mode: copy 1 opens World 2, copy 2 World 3, and so on, so
+    entering world n needs n-1 copies (capped by bosses_required).
+    """
+    def rule(state: CollectionState) -> bool:
+        # state.count returns how many copies the player owns, so repeated
+        # copies of the one item accumulate into deeper world access.
+        return state.count(PROGRESSIVE_UNLOCK_ITEM, player) >= count
     return rule
 
 
@@ -53,18 +65,13 @@ def can_fly(player: int) -> Callable[[CollectionState], bool]:
     return rule
 
 
-def wand_gate_counts(bosses_required: int, open_world_travel: bool) -> List[int]:
-    """Wands required to travel from world n to world n+1, for n = 1..7.
+def progressive_gate_counts(bosses_required: int) -> List[int]:
+    """Progressive keys required to enter worlds 2..8, in map order.
 
-    With open world travel every world is reachable from the start (like SMA4's
-    post-game world-select map), so all gates are 0. Otherwise each world opens
-    after its Koopaling falls (one wand per world, vanilla progression), capped by
-    `bosses_required` so a value below 7 shortens the game.
+    Entering world n normally needs n-1 copies, but `bosses_required` caps the
+    price so a smaller value shortens the game. Example with
+    bosses_required=3: [1, 2, 3, 3, 3, 3, 3]. (Set mode does not use this -
+    each world costs exactly its own named key - and open travel needs no
+    gates at all.)
     """
-    if open_world_travel:
-        # Open mode: no gates at all, one 0 per world->next-world entrance.
-        return [0] * 7
-    # Gated mode: entering world n needs n wands, but bosses_required caps the
-    # price so a smaller value shortens the game (all later gates cost the cap).
-    # Example with bosses_required=3: [1, 2, 3, 3, 3, 3, 3].
-    return [min(n, bosses_required) for n in range(1, 8)]
+    return [min(number - 1, bosses_required) for number in range(2, 9)]

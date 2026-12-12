@@ -67,45 +67,47 @@ class TestSma4Basics(WorldTestBase):
 
     def test_item_counts_match_pool(self):
         # One item per check (minus the goal, which holds Victory): 97 checks
-        # means a 96-item pool with the expected fixed items inside.
+        # means a 96-item pool with the expected fixed items inside. Default
+        # travel is open, so no World Unlock keys are in the pool at all.
         world = self.multiworld.worlds[1]
         pool_names = [item.name for item in self.multiworld.itempool]
         assert len(pool_names) == world.location_count - 1
         assert pool_names.count("Magic Whistle") == 3
-        assert pool_names.count("Grass Wand") == 1
         assert pool_names.count("Hammer") == 1
+        assert not any("Unlock" in name for name in pool_names)
 
     def test_default_filler_distribution(self):
-        # The default weights reproduce the vanilla-faithful filler pool:
-        # 40 coin bundles, 22 1-Ups, 10 Starmen, 4 Music Boxes.
+        # Default (open) travel leaves 96 - 13 fixed items = 83 filler slots;
+        # the default weights split them 44 coins, 24 1-Ups, 11 Starmen,
+        # 4 Music Boxes (largest-remainder rounding).
         pool_names = [item.name for item in self.multiworld.itempool]
-        assert pool_names.count("10 Coins") == 40
-        assert pool_names.count("1-Up Mushroom") == 22
-        assert pool_names.count("Starman") == 10
+        assert pool_names.count("10 Coins") == 44
+        assert pool_names.count("1-Up Mushroom") == 24
+        assert pool_names.count("Starman") == 11
         assert pool_names.count("Music Box") == 4
 
     def test_slot_data(self):
         # The payload sent to the server/client must echo the player's options.
         slot_data = self.world.fill_slot_data()
         assert slot_data["world_travel"] == "open"
+        assert slot_data["unlock_mode"] == "open"
+        assert slot_data["start_world"] == 1
         assert slot_data["bosses_required"] == 7
-        assert slot_data["wand_gate_counts"] == [0] * 7
 
 
 class TestSma4FillerWeights(WorldTestBase):
-    """filler_weights redistributes the 76 filler slots by percentage."""
+    """filler_weights redistributes the 83 open-travel filler slots by percentage."""
 
     game = Sma4World.game
-    # 50/50 over 76 slots means the two items split them evenly.
+    # 50/50 over 83 slots: 41.5 each, so the tie-break on the leftover slot
+    # gives Coins 42 and 1-Ups 41 (Coins win the first tie).
     options = {"filler_weights": {"10 Coins": 50, "1-Up Mushroom": 50}}
 
     def test_pool_split_proportionally(self):
-        # Equal weights, unequal real percentages: both get 38 because the
-        # largest-remainder split is exact here. Starmen/Music Boxes vanish.
         pool_names = [item.name for item in self.multiworld.itempool]
         assert len(pool_names) == 96
-        assert pool_names.count("10 Coins") == 38
-        assert pool_names.count("1-Up Mushroom") == 38
+        assert pool_names.count("10 Coins") == 42
+        assert pool_names.count("1-Up Mushroom") == 41
         assert pool_names.count("Starman") == 0
         assert pool_names.count("Music Box") == 0
 
@@ -116,12 +118,46 @@ class TestSma4FillerWeightsSingleItem(WorldTestBase):
 
     def test_all_filler_is_chosen_item(self):
         # One item at weight 100 takes every filler slot; progression items
-        # (wands, whistle, Hammer) are unaffected by filler weights.
+        # (whistle, Hammer) are unaffected by filler weights.
         pool_names = [item.name for item in self.multiworld.itempool]
-        assert pool_names.count("Starman") == 76
+        assert pool_names.count("Starman") == 83
         assert pool_names.count("10 Coins") == 0
-        assert pool_names.count("Grass Wand") == 1
         assert pool_names.count("Magic Whistle") == 3
+        assert pool_names.count("Hammer") == 1
+
+
+class TestSma4SetUnlockPool(WorldTestBase):
+    """Gated travel + Set mode: seven named world keys, one per non-start world."""
+
+    game = Sma4World.game
+    options = {"world_travel": "gated", "unlock_mode": "set"}
+
+    def test_pool_has_every_key_but_the_start_world(self):
+        # Start world defaults to 1, so "World 1 Unlock" must be absent (its
+        # map entry is open from the start) and the other seven present.
+        pool_names = [item.name for item in self.multiworld.itempool]
+        for number in range(2, 9):
+            assert pool_names.count(f"World {number} Unlock") == 1
+        assert pool_names.count("World 1 Unlock") == 0
+        assert pool_names.count("World Unlock") == 0
+
+    def test_slot_data_reports_set_mode(self):
+        slot_data = self.world.fill_slot_data()
+        assert slot_data["world_travel"] == "gated"
+        assert slot_data["unlock_mode"] == "set"
+        assert slot_data["start_world"] == 1
+
+
+class TestSma4ProgressiveUnlockPool(WorldTestBase):
+    """Gated travel + Progressive mode: seven copies of the repeating key."""
+
+    game = Sma4World.game
+    options = {"world_travel": "gated", "unlock_mode": "progressive"}
+
+    def test_pool_has_seven_repeating_keys(self):
+        pool_names = [item.name for item in self.multiworld.itempool]
+        assert pool_names.count("World Unlock") == 7
+        assert not any(f"World {n} Unlock" in pool_names for n in range(1, 9))
 
 
 class TestSma4EreaderLevels(WorldTestBase):

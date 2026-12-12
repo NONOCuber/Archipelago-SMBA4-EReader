@@ -139,9 +139,14 @@ class TestGeneratedOutput(WorldTestBase):
         assert patch["options"]["bosses_required"] == 7
         assert patch["options"]["world_travel"] == "open"
         assert patch["options"]["ereader_levels"] is False
-        assert patch["wand_gate_counts"] == [0] * 7
+        # Default travel is open, so the patch records the collapsed mode and
+        # the vanilla start world.
+        assert patch["unlock_mode"] == "open"
+        assert patch["start_world"] == 1
         assert len(patch["location_table"]) == 135
-        assert len(patch["item_table"]) == 22
+        # 8 named unlock ids + 1 progressive + 3 whistles + 1 Hammer + 9
+        # power-ups + 4 filler items.
+        assert len(patch["item_table"]) == 24
         assert patch["goal_location"] == "8-Bowser's Castle - Bowser"
         assert patch["writes"] == {}
 

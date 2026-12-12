@@ -121,8 +121,9 @@ def build_patch(world) -> Dict[str, Any]:
     """Build the patch payload for this slot. `world` is an instantiated Sma4World.
 
     The payload is everything a client/patcher needs without the multiworld:
-    seed identity, option values, the wand gates, and the full item/location
-    id tables. `writes` stays empty until the ROM hooks are implemented.
+    seed identity, option values, the effective unlock mode/start world, and
+    the full item/location id tables. `writes` stays empty until the ROM hooks
+    are implemented.
     """
     return {
         "format_version": PATCH_FORMAT_VERSION,
@@ -135,7 +136,11 @@ def build_patch(world) -> Dict[str, Any]:
             "bosses_required": int(world.options.bosses_required),
             "ereader_levels": bool(world.options.ereader_levels),
         },
-        "wand_gate_counts": world.wand_gate_counts,
+        # The effective gating (open travel collapses set/progressive to
+        # "open") and the starting world, so the patch can spawn Mario on the
+        # right map screen and unlock exactly the worlds the logic allows.
+        "unlock_mode": world.unlock_mode,
+        "start_world": world.start_world,
         "item_table": dict(item_name_to_id),
         "location_table": dict(location_name_to_id),
         "goal_location": GOAL_LOCATION,

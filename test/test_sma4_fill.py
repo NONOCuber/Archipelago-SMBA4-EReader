@@ -10,11 +10,12 @@ from sma4.data import GOAL_LOCATION
 # Every option combination a player can pick must produce a completable seed.
 OPTION_VARIANTS = (
     {"world_travel": "open"},
-    {"world_travel": "gated", "bosses_required": 7},
-    {"world_travel": "gated", "bosses_required": 1},
-    {"world_travel": "gated", "bosses_required": 3},
+    {"world_travel": "gated", "unlock_mode": "set", "start_world": 1},
+    {"world_travel": "gated", "unlock_mode": "set", "start_world": 4},
+    {"world_travel": "gated", "unlock_mode": "progressive", "bosses_required": 7},
+    {"world_travel": "gated", "unlock_mode": "progressive", "bosses_required": 1},
     {"world_travel": "open", "ereader_levels": True},
-    {"world_travel": "gated", "bosses_required": 7, "ereader_levels": True},
+    {"world_travel": "gated", "unlock_mode": "progressive", "ereader_levels": True},
 )
 
 
@@ -92,14 +93,16 @@ class TestEveryOptionCombinationBeatable:
             assert goal.item.name == "Victory"
 
     def test_mixed_option_two_player_beatable(self):
-        # Two players with different options (one fully gated, one open with
-        # e-Reader levels) share one seed; both must be able to finish.
-        options = [OPTION_VARIANTS[1], OPTION_VARIANTS[4]]
+        # Two players with different options (one set-mode key hunt, one open
+        # with e-Reader levels) share one seed; both must be able to finish.
+        options = [OPTION_VARIANTS[1], OPTION_VARIANTS[5]]
         fill_and_check_beatable(options, players=2, seed=200)
 
     def test_beatable_across_multiple_seeds(self):
-        # The hardest configuration (all seven wands needed) is rerolled a few
-        # times so one lucky shuffle cannot hide a logic hole.
+        # The hardest configuration (all seven progressive keys needed, in
+        # order) is rerolled a few times so one lucky shuffle cannot hide a
+        # logic hole.
         for seed in (1, 2, 3):
             fill_and_check_beatable(
-                {"world_travel": "gated", "bosses_required": 7}, seed=seed)
+                {"world_travel": "gated", "unlock_mode": "progressive",
+                 "bosses_required": 7}, seed=seed)

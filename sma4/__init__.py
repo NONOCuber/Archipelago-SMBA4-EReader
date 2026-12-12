@@ -62,15 +62,16 @@ class Sma4WebWorld(WebWorld):
 
 
 class Sma4World(World):
-    """Super Mario Advance 4: Super Mario Bros. 3 (GBA): the Koopalings stole the seven
-    royal Magic Wands and turned the kings of the Mushroom World into animals. Clear
-    stages, recover the wands, and storm Bowser's Castle in World 8 to rescue Princess
-    Toadstool."""
+    """Super Mario Advance 4: Super Mario Bros. 3 (GBA): Bowser and the Koopalings
+    have locked the Mushroom World's map behind World Unlock keys. Clear stages to
+    find the keys, unlock your way across the world menu, and storm Bowser's Castle
+    in World 8 to rescue Princess Toadstool."""
 
     # The exact game name; clients and the server match on this string.
     game = "Super Mario Advance 4"
-    # The map is non-linear (worlds connect in a chain), so declare the topology
-    # so the tracker draws region connectivity.
+    # The map is a hub (the Menu reaches every world directly, like the
+    # in-game world-select menu), so declare the topology so the tracker
+    # draws region connectivity.
     topology_present = True
 
     # Which key in host.yaml holds this game's settings block.
@@ -93,24 +94,39 @@ class Sma4World(World):
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
-        # The three fields below are filled in by the generation steps that
-        # follow, in order: generate_early, create_regions, create_items.
-        # Wands needed on each world->next-world entrance (see rules.wand_gate_counts).
-        self.wand_gate_counts: List[int] = []
-        # Entrance objects for world n -> world n+1, keyed by the target world name.
+        # The fields below are filled in by the generation steps that follow,
+        # in order: generate_early, create_regions, create_items.
+        # Effective world-unlock style: "open" (no keys), "set" (one named key
+        # per world), or "progressive" (repeating keys). Open travel forces
+        # "open" regardless of the unlock_mode option.
+        self.unlock_mode: str = "open"
+        # The world number Mario starts in. Only meaningful in set mode (the
+        # option is set by generate_early there); other modes start in world 1.
+        self.start_world: int = 1
+        # Entrance objects for Menu -> world n, keyed by the target world name.
         self.world_entrances: Dict[str, object] = {}
         # Total checks for this slot; e-Reader levels add to it when enabled.
         self.location_count: int = 0
 
     def generate_early(self) -> None:
-        """Runs before regions/items exist: precompute the wand gates from options."""
-        self.wand_gate_counts = rules.wand_gate_counts(
-            int(self.options.bosses_required),
-            self.options.world_travel == "open",
+        """Runs before regions/items exist: resolve the effective unlock mode
+        and start world from the player's options."""
+        # Open travel means no keys at all, whatever the unlock mode says;
+        # otherwise the YAML's set/progressive choice is used verbatim.
+        self.unlock_mode = (
+            "open" if self.options.world_travel == "open"
+            else self.options.unlock_mode.current_key
+        )
+        # The start-world picker only exists in set mode (each non-start world
+        # has its own key there, so the start choice matters); every other
+        # mode begins in world 1 like vanilla.
+        self.start_world = (
+            int(self.options.start_world) if self.unlock_mode == "set" else 1
         )
 
     def create_regions(self) -> None:
-        """Build the region graph: Menu -> each world in map order, plus World-e.
+        """Build the region graph: Menu as a hub with an entrance to each of
+        the eight worlds, plus World-e.
 
         Regions are containers for the checks; entrances get their access rules
         later in set_rules, here we only wire up the graph.
@@ -134,15 +150,11 @@ class Sma4World(World):
             self.multiworld.regions.append(region)
             world_regions[world_data.name] = region
 
-        # Mario enters the map at Grass Land, then each world connects to the next
-        # one. The Entrance objects are kept so set_rules can gate them with wands.
-        # connect() returns the Entrance it created; storing it by target-world
-        # name lets set_rules find "the door into World n" and give it a rule.
-        menu.connect(world_regions["Grass Land"])
-        for index in range(len(WORLDS) - 1):
-            source = world_regions[WORLDS[index].name]
-            target = world_regions[WORLDS[index + 1].name]
-            self.world_entrances[WORLDS[index + 1].name] = source.connect(target)
+        # The world menu is a hub: from the Menu, Mario can pick any world he
+        # has unlocked (matching SMA4's world-select map). Every Entrance is
+        # kept so set_rules can gate "the door into world n" with its key.
+        for world_data in WORLDS:
+            self.world_entrances[world_data.name] = menu.connect(world_regions[world_data.name])
 
         # The 38 card levels are opt-in; when enabled they form their own region
         # reachable from the menu from the start (card levels need no progression,
@@ -192,14 +204,31 @@ class Sma4World(World):
         filler_names = set(items_module.FILLER_ITEMS)
         pool = []
         # Step 1: add every progression/useful item at its fixed count from
-        # item_counts (7 wands, 3 whistles, 1 Hammer, power-ups, ...).
-        # item_counts intentionally excludes filler so the filler split below can
-        # use whatever slots remain.
+        # item_counts (3 whistles, 1 Hammer, power-ups, ...). Unlock items are
+        # added separately in step 2 because their count depends on the mode.
+        # item_counts intentionally excludes filler so the filler split below
+        # can use whatever slots remain.
         for name, count in items_module.item_counts.items():
             if name not in filler_names:
                 pool.extend(self.create_item(name) for _ in range(count))
 
-        # Step 2: the pool must be exactly as large as the number of checks
+        # Step 2: the world keys. Open travel needs no keys. Set mode places
+        # one named key per world except the start world (its map entry is
+        # open from the start, so its key would be unusable). Progressive
+        # mode places seven copies of the one repeating key: copies 1..7 open
+        # worlds 2..8 in order.
+        if self.unlock_mode == "progressive":
+            pool.extend(
+                self.create_item(items_module.PROGRESSIVE_UNLOCK_ITEM)
+                for _ in range(items_module.UNLOCK_POOL_SIZE)
+            )
+        elif self.unlock_mode == "set":
+            for world_data in WORLDS:
+                if world_data.number != self.start_world:
+                    pool.append(self.create_item(
+                        items_module.UNLOCK_ITEMS[world_data.number - 1]))
+
+        # Step 3: the pool must be exactly as large as the number of checks
         # (one item per check), so the remaining "filler" slots are split by
         # the player's filler_weights percentages. The goal location is
         # subtracted because it receives the Victory item in pre_fill instead.
@@ -221,7 +250,7 @@ class Sma4World(World):
         self.multiworld.itempool.extend(pool[:target_size])
 
     def set_rules(self) -> None:
-        """Attach logic: item-gated special checks, wand-gated world entrances,
+        """Attach logic: item-gated special checks, world-menu unlock gates,
         and the win condition."""
         player = self.player
 
@@ -240,13 +269,25 @@ class Sma4World(World):
             "6-5 - Clear", player
         ).access_rule = rules.can_fly(player)
 
-        # Gate each world->next-world entrance with its wand count. In open mode
-        # every count is 0, making all worlds reachable from the start. In gated
-        # mode world n opens after n wands (capped by bosses_required), mimicking
-        # the vanilla Koopaling-by-Koopaling progression.
-        for index, world_data in enumerate(WORLDS[1:], start=1):
+        # Gate each Menu -> world entrance so the world menu only lets Mario
+        # enter worlds he has unlocked. Open mode adds no rules (every world
+        # is enterable from the start). Set mode requires the world's own
+        # named key, except for the start world whose entry is free.
+        # Progressive mode requires a number of repeating keys equal to the
+        # world's depth, capped by bosses_required (world 1 is always free:
+        # 1 - 1 = 0 keys needed).
+        for world_data in WORLDS:
             entrance = self.world_entrances[world_data.name]
-            entrance.access_rule = rules.has_wands(player, self.wand_gate_counts[index - 1])
+            if self.unlock_mode == "set":
+                if world_data.number != self.start_world:
+                    entrance.access_rule = rules.has_world_unlock(
+                        player, world_data.number)
+            elif self.unlock_mode == "progressive":
+                required = min(
+                    world_data.number - 1, int(self.options.bosses_required))
+                if required > 0:
+                    entrance.access_rule = rules.has_progressive_unlocks(
+                        player, required)
 
         # The player wins when the Victory item placed on Bowser is collected.
         # This lambda is what the server evaluates to decide "player finished";
@@ -277,9 +318,13 @@ class Sma4World(World):
         # format version lets it refuse seeds it cannot understand.
         return {
             "world_travel": self.options.world_travel.current_key,
+            # The effective unlock mode/start world (open travel collapses
+            # every mode to "open"), so the client/patcher can mirror the
+            # same world-menu gating the generator used.
+            "unlock_mode": self.unlock_mode,
+            "start_world": self.start_world,
             "bosses_required": int(self.options.bosses_required),
             "ereader_levels": bool(self.options.ereader_levels),
-            "wand_gate_counts": self.wand_gate_counts,
             "patch_format_version": rom.PATCH_FORMAT_VERSION,
         }
 

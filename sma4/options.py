@@ -15,9 +15,9 @@ class WorldTravel(Choice):
     """How Mario travels between worlds on the Mushroom World map.
 
     Open: every world is reachable from the start, like post-game travel (SMA4's
-    world-select map), before beating the game. Magic Wands do not gate world access.
-    Gated: vanilla progression - each world opens after the previous world's
-    Koopaling falls (one Magic Wand per world).
+    world-select map), before beating the game. World Unlock items do not gate
+    world access. Gated: worlds open as their World Unlock keys are found -
+    see World Unlock Mode for the two key styles.
     """
     display_name = "World Travel"
     # Internal values sent to the client in slot_data; the YAML words "gated"
@@ -28,18 +28,44 @@ class WorldTravel(Choice):
     default = 1
 
 
+class UnlockMode(Choice):
+    """The style of World Unlock keys used when World Travel is Gated.
+
+    Set: seven named keys, one per non-starting world ("World 1 Unlock",
+    "World 2 Unlock", ...); a world's own key is the only thing that opens it
+    on the world menu. Progressive: one repeating "World Unlock" item - each
+    copy collected opens the next world in map order.
+    """
+    display_name = "World Unlock Mode"
+    option_set = 0
+    option_progressive = 1
+    # Default is Set: named keys read more clearly on trackers and hints.
+    default = 0
+
+
+class StartWorld(Range):
+    """The world Mario starts in when World Travel is Gated and World Unlock
+    Mode is Set. That world's map entry is open from the start (and its key is
+    left out of the item pool); the other six worlds each need their key."""
+    display_name = "Start World"
+    # Worlds 1-7 only: starting inside Bowser's Castle (World 8) would put the
+    # goal on the same map screen Mario spawns on.
+    range_start = 1
+    range_end = 7
+    default = 1
+
+
 class BossesRequired(Range):
-    """Number of Magic Wands (Koopalings defeated) required before the road to
-    Bowser's Castle in World 8 opens. Vanilla behavior is 7. Only used when
-    World Travel is Gated."""
+    """With Progressive World Unlocks, the number of "World Unlock" copies that
+    opens every remaining world - a smaller value shortens the game. Vanilla
+    behavior is 7. Ignored in Set mode (each world costs exactly its own key)
+    and in Open travel."""
     display_name = "Bosses Required"
-    # The slider bounds on the webhost options page: 1 (just one boss to beat)
-    # through 7 (full vanilla run).
+    # The slider bounds on the webhost options page: 1 (just one key to find)
+    # through 7 (full vanilla progression depth).
     range_start = 1
     range_end = 7
     default = 7
-
-    # Note: in open mode this option is ignored (no gates exist to shorten).
 
 
 class FillerWeights(OptionCounter):
@@ -88,6 +114,8 @@ class EreaderLevels(Toggle):
 @dataclass
 class Sma4Options(PerGameCommonOptions):
     world_travel: WorldTravel
+    unlock_mode: UnlockMode
+    start_world: StartWorld
     bosses_required: BossesRequired
     filler_weights: FillerWeights
     ereader_levels: EreaderLevels
@@ -98,7 +126,7 @@ class Sma4Options(PerGameCommonOptions):
 option_groups = [
     OptionGroup(
         "Gameplay Options",
-        [WorldTravel, BossesRequired, EreaderLevels],
+        [WorldTravel, UnlockMode, StartWorld, BossesRequired, EreaderLevels],
     ),
     OptionGroup(
         "Item Pool Options",
@@ -111,6 +139,7 @@ option_groups = [
 option_presets = {
     "vanilla-progression": {
         "world_travel": "gated",
+        "unlock_mode": "progressive",
         "bosses_required": 7,
         "ereader_levels": False,
     },
