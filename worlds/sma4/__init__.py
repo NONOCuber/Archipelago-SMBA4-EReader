@@ -1,0 +1,240 @@
+"""Super Mario Advance 4: Super Mario Bros. 3 apworld for Archipelago.
+
+This module defines the World subclass Archipelago calls during generation. The
+pipeline is: generate_early (option math) -> create_regions (map + checks) ->
+create_items (pool) -> set_rules (logic) -> pre_fill (Victory) ->
+fill_slot_data (server payload) -> generate_output (.apsma4 patch file).
+"""
+from typing import Dict, List
+
+import settings
+from BaseClasses import Item, ItemClassification, Location, Region, Tutorial
+from worlds.AutoWorld import WebWorld, World
+
+# Sub-modules, aliased so the World class can read the static tables without
+# shadowing the World's own item_name_to_id / location_name_to_id attributes.
+from . import items as items_module
+from . import locations as locations_module
+from . import rom
+from . import rules
+from .data import GOAL_LOCATION, WORLDS
+from .options import Sma4Options, option_groups as sma4_option_groups, option_presets as sma4_option_presets
+
+
+class Sma4Settings(settings.Group):
+    """Entries written to the host.yaml file (path to the player's base ROM)."""
+
+    class Sma4RomFile(settings.UserFilePath):
+        """File name of the Super Mario Advance 4 (USA) ROM"""
+        description = "Super Mario Advance 4 (USA) ROM File"
+        copy_to = "Super Mario Advance 4 (USA).gba"
+
+    rom_file: Sma4RomFile = Sma4RomFile(Sma4RomFile.copy_to)
+
+
+class Sma4WebWorld(WebWorld):
+    """Webhost integration: which docs and option grouping the options page shows."""
+
+    setup_en = Tutorial(
+        "Multiworld Setup Guide",
+        "A guide to playing Super Mario Advance 4: Super Mario Bros. 3 (GBA) with Archipelago.",
+        "English",
+        "setup_en.md",
+        "setup/en",
+        ["SMA4 Archipelago Team"],
+    )
+    tutorials = [setup_en]
+    option_groups = sma4_option_groups
+    options_presets = sma4_option_presets
+
+
+class Sma4World(World):
+    """Super Mario Advance 4: Super Mario Bros. 3 (GBA): the Koopalings stole the seven
+    royal Magic Wands and turned the kings of the Mushroom World into animals. Clear
+    stages, recover the wands, and storm Bowser's Castle in World 8 to rescue Princess
+    Toadstool."""
+
+    # The exact game name; clients and the server match on this string.
+    game = "Super Mario Advance 4"
+    # The map is non-linear (worlds connect in a chain), so declare the topology
+    # so the tracker draws region connectivity.
+    topology_present = True
+
+    settings_key = "sma4_options"
+    settings: Sma4Settings
+
+    options_dataclass = Sma4Options
+    options: Sma4Options
+
+    # Static id maps and hint groups; ids are what the server and clients use to
+    # identify items/locations on the wire instead of names.
+    item_name_to_id = items_module.item_name_to_id
+    location_name_to_id = locations_module.location_name_to_id
+    item_name_groups = items_module.item_name_groups
+    location_name_groups = locations_module.location_name_groups
+
+    web = Sma4WebWorld()
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        # Wands needed on each world->next-world entrance (see rules.wand_gate_counts).
+        self.wand_gate_counts: List[int] = []
+        # Entrance objects for world n -> world n+1, keyed by the target world name.
+        self.world_entrances: Dict[str, object] = {}
+        # Total checks for this slot; e-Reader levels add to it when enabled.
+        self.location_count: int = 0
+
+    def generate_early(self) -> None:
+        """Runs before regions/items exist: precompute the wand gates from options."""
+        self.wand_gate_counts = rules.wand_gate_counts(
+            int(self.options.bosses_required),
+            self.options.world_travel == "open",
+        )
+
+    def create_regions(self) -> None:
+        """Build the region graph: Menu -> each world in map order, plus World-e.
+
+        Regions are containers for the checks; entrances get their access rules
+        later in set_rules, here we only wire up the graph.
+        """
+        # The origin region: the player always starts (and can return) here.
+        menu = Region("Menu", self.player, self.multiworld)
+        self.multiworld.regions.append(menu)
+
+        # One region per Mushroom World, holding that world's checks. Regions are
+        # appended (never assigned with =) so other games in the seed are untouched.
+        world_regions: Dict[str, Region] = {}
+        for world_data in WORLDS:
+            region = Region(world_data.name, self.player, self.multiworld)
+            for location_name in locations_module.locations_by_region[world_data.name]:
+                region.locations.append(Location(
+                    self.player,
+                    location_name,
+                    locations_module.location_name_to_id[location_name],
+                    region,
+                ))
+            self.multiworld.regions.append(region)
+            world_regions[world_data.name] = region
+
+        # Mario enters the map at Grass Land, then each world connects to the next
+        # one. The Entrance objects are kept so set_rules can gate them with wands.
+        menu.connect(world_regions["Grass Land"])
+        for index in range(len(WORLDS) - 1):
+            source = world_regions[WORLDS[index].name]
+            target = world_regions[WORLDS[index + 1].name]
+            self.world_entrances[WORLDS[index + 1].name] = source.connect(target)
+
+        # The 38 card levels are opt-in; when enabled they form their own region
+        # reachable from the menu from the start (card levels need no progression).
+        if self.options.ereader_levels:
+            world_e = Region(locations_module.EREADER_REGION, self.player, self.multiworld)
+            for location_name in locations_module.ereader_location_name_to_id:
+                world_e.locations.append(Location(
+                    self.player,
+                    location_name,
+                    locations_module.ereader_location_name_to_id[location_name],
+                    world_e,
+                ))
+            self.multiworld.regions.append(world_e)
+            menu.connect(world_e)
+
+        # Total checks for this slot; create_items sizes the pool from this.
+        self.location_count = sum(
+            len(region.locations)
+            for region in self.multiworld.regions
+            if region.player == self.player
+        )
+
+    def create_item(self, name: str) -> Item:
+        """Create an item by name; also called by plando and other worlds' code."""
+        # Unknown names fall back to filler classification so a typo'd plando
+        # entry cannot crash generation.
+        classification = ItemClassification[items_module.item_classification.get(name, "filler")]
+        item_id = self.item_name_to_id.get(name)
+        return Item(name, classification, item_id, self.player)
+
+    def get_filler_item_name(self) -> str:
+        """Fallback filler used when Archipelago needs to top up the pool itself."""
+        return "10 Coins"
+
+    def create_items(self) -> None:
+        """Build this player's item pool, sized to match the check count.
+
+        The pool is: progression/useful items at their fixed counts, then filler
+        distributed by the player's filler_weights until the pool is as large as
+        the number of locations (minus the goal, which gets Victory in pre_fill).
+        """
+        filler_names = set(items_module.FILLER_ITEMS)
+        pool = []
+        # item_counts intentionally excludes filler so the filler split below can
+        # use whatever slots remain.
+        for name, count in items_module.item_counts.items():
+            if name not in filler_names:
+                pool.extend(self.create_item(name) for _ in range(count))
+
+        target_size = self.location_count - 1  # goal location holds Victory
+        weights = dict(self.options.filler_weights)
+        # FillerWeights.verify already rejects an all-zero config; this guard
+        # covers programmatic World construction with an empty mapping.
+        if sum(weights.values()) <= 0:
+            weights = dict(items_module.DEFAULT_FILLER_WEIGHTS)
+        # Largest-remainder split of the remaining slots by relative weight.
+        for name, count in items_module.filler_distribution(weights, target_size - len(pool)).items():
+            pool.extend(self.create_item(name) for _ in range(count))
+
+        # Trimming is a no-op when the math is exact; it keeps generation alive
+        # instead of crashing if a future option ever skews the count by one.
+        self.multiworld.itempool.extend(pool[:target_size])
+
+    def set_rules(self) -> None:
+        """Attach logic: item-gated special checks, wand-gated world entrances,
+        and the win condition."""
+        player = self.player
+
+        # Vanilla-hidden checks: the Fire Brother chest needs the Hammer to break
+        # the rock, the World 1 Fortress chest needs flight to reach the ceiling,
+        # and Ice Land 6-5 is only completable with a flight power-up.
+        self.multiworld.get_location(
+            "2-Fire Brother - Whistle Chest", player
+        ).access_rule = rules.has_hammer(player)
+        self.multiworld.get_location(
+            "1-Fortress - Whistle Chest", player
+        ).access_rule = rules.has_super_leaf(player)
+        self.multiworld.get_location(
+            "6-5 - Clear", player
+        ).access_rule = rules.can_fly(player)
+
+        # Gate each world->next-world entrance with its wand count. In open mode
+        # every count is 0, making all worlds reachable from the start.
+        for index, world_data in enumerate(WORLDS[1:], start=1):
+            entrance = self.world_entrances[world_data.name]
+            entrance.access_rule = rules.has_wands(player, self.wand_gate_counts[index - 1])
+
+        # The player wins when the Victory item placed on Bowser is collected.
+        self.multiworld.completion_condition[player] = lambda state: state.has(
+            "Victory", player
+        )
+
+    def pre_fill(self) -> None:
+        """Lock Victory onto the goal check (Bowser) before the fill starts.
+
+        Locked items are placed directly rather than put in the multiworld pool,
+        as required by Archipelago's guidelines.
+        """
+        victory = Item("Victory", ItemClassification.progression, None, self.player)
+        self.multiworld.get_location(GOAL_LOCATION, self.player).place_locked_item(victory)
+
+    def fill_slot_data(self) -> Dict[str, object]:
+        """Values delivered to the server and echoed to the client in the
+        Connected packet: everything it needs to interpret game state."""
+        return {
+            "world_travel": self.options.world_travel.current_key,
+            "bosses_required": int(self.options.bosses_required),
+            "ereader_levels": bool(self.options.ereader_levels),
+            "wand_gate_counts": self.wand_gate_counts,
+            "patch_format_version": rom.PATCH_FORMAT_VERSION,
+        }
+
+    def generate_output(self, output_directory: str) -> None:
+        """Write the .apsma4 patch file players distribute instead of a patched ROM."""
+        rom.write_patch_file(self, output_directory)
