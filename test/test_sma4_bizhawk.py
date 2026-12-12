@@ -28,6 +28,16 @@ class TestBizHawkRegistration:
 class TestVanillaMemoryProtocol:
     """The address table must describe a coherent vanilla-memory protocol."""
 
+    def test_core_addresses_are_set(self):
+        # The vanilla-memory protocol needs the world-map slots, the
+        # completion flag, and Mario's inventory to exist; the client cannot
+        # observe the game without them.
+        assert addresses.MAP_OBJECT_SLOTS_ADDRESS is not None
+        assert addresses.GAME_COMPLETION_FLAG_ADDRESS is not None
+        assert addresses.MARIO_INVENTORY_ADDRESS is not None
+        assert addresses.WORLD_COUNT == 8
+        assert addresses.MAP_OBJECT_SLOTS_SIZE == addresses.WORLD_COUNT * addresses.SLOTS_PER_WORLD
+
     def test_stage_slot_table_maps_registered_locations(self):
         # Every mapped stage must be a real registered check.
         for location_name in addresses.STAGE_MAP_SLOTS:

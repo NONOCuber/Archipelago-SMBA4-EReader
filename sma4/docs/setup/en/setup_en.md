@@ -58,6 +58,3 @@ matter for the special checks.
    are sent as checks automatically; items you receive appear in Mario's map
    inventory; beating Bowser finishes the game.
 
-A standalone client is also included with the world for protocol testing, but
-the BizHawk Client is the playable path.
-
